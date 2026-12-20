@@ -18,6 +18,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.authentication.rememberme.PersistentTokenRepository;
 import org.springframework.test.web.servlet.MockMvc;
 
 import fitness_tracker.entity.User;
@@ -50,6 +51,9 @@ class AuthControllerTest {
 
     @MockBean
     private EmailTokenService tokenService;
+
+    @MockBean
+    private PersistentTokenRepository rememberMeTokens;
 
     // 導覽列的 CurrentUserModelAdvice 需要這個 bean 才能在測試切面裡把 context 組起來
     @MockBean
@@ -132,5 +136,58 @@ class AuthControllerTest {
                 .andExpect(redirectedUrl("/forgot?sent"));
 
         verify(emailService, never()).sendPasswordReset(any(), anyString());
+    }
+
+    // 同一個信箱只差大小寫不能註冊成兩個帳號：存進去之前一律轉成小寫
+    @Test
+    void registerStoresLowercasedEmail() throws Exception {
+        given(users.existsByEmail("mixed@example.com")).willReturn(false);
+        given(encoder.encode(anyString())).willReturn("hashed");
+
+        mockMvc.perform(post("/register")
+                        .param("displayName", "使用者")
+                        .param("email", "  Mixed@Example.COM ")
+                        .param("password", "password123")
+                        .with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/login?registered"));
+
+        org.mockito.ArgumentCaptor<User> saved = org.mockito.ArgumentCaptor.forClass(User.class);
+        verify(users).save(saved.capture());
+        org.junit.jupiter.api.Assertions.assertEquals("mixed@example.com", saved.getValue().getEmail());
+    }
+
+    @Test
+    void registerRejectsSameEmailWithDifferentCase() throws Exception {
+        given(users.existsByEmail("taken@example.com")).willReturn(true);
+
+        mockMvc.perform(post("/register")
+                        .param("displayName", "使用者")
+                        .param("email", "TAKEN@example.com")
+                        .param("password", "password123")
+                        .with(csrf()))
+                .andExpect(redirectedUrl("/register"))
+                .andExpect(flash().attribute("error", "這個信箱已經註冊過了"));
+
+        verify(users, never()).save(any());
+    }
+
+    // 重設密碼成功後，這個帳號所有「記住我」的登入憑證都要作廢
+    @Test
+    void resetPasswordRevokesRememberMeTokens() throws Exception {
+        User u = new User();
+        u.setEmail("victim@example.com");
+        fitness_tracker.entity.EmailToken t = org.mockito.Mockito.mock(fitness_tracker.entity.EmailToken.class);
+        given(t.getUser()).willReturn(u);
+        given(tokenService.validate("tok", EmailTokenService.RESET)).willReturn(java.util.Optional.of(t));
+        given(encoder.encode(anyString())).willReturn("hashed");
+
+        mockMvc.perform(post("/reset")
+                        .param("token", "tok")
+                        .param("password", "newpassword123")
+                        .with(csrf()))
+                .andExpect(redirectedUrl("/login?reset"));
+
+        verify(rememberMeTokens).removeUserTokens("victim@example.com");
     }
 }

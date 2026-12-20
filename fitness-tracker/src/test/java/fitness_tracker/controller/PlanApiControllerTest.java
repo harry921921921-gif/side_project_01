@@ -3,7 +3,9 @@ package fitness_tracker.controller;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -75,7 +77,7 @@ class PlanApiControllerTest {
                 new DayComposition("推日", List.of("臥推", "肩推"), List.of("側平舉"))
         );
 
-        mockMvc.perform(get("/plan/api/next").param("lastDay", "腿日").param("days", "3"))
+        mockMvc.perform(post("/plan/api/next").with(csrf()).param("lastDay", "腿日").param("days", "3"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.dayName").value("推日"));
     }
@@ -105,7 +107,7 @@ class PlanApiControllerTest {
                 new DayComposition("推 A", List.of("臥推", "肩推"), List.of("側平舉"))
         );
 
-        mockMvc.perform(get("/plan/api/next").param("lastDay", "腿 B").param("days", "6").param("week", "3"))
+        mockMvc.perform(post("/plan/api/next").with(csrf()).param("lastDay", "腿 B").param("days", "6").param("week", "3"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.dayName").value("推 A"));
 
@@ -120,7 +122,7 @@ class PlanApiControllerTest {
                 new DayComposition("推日", List.of("臥推", "肩推"), List.of("三頭下壓"))
         );
 
-        mockMvc.perform(get("/plan/api/next")
+        mockMvc.perform(post("/plan/api/next").with(csrf())
                         .param("lastDay", "腿日").param("days", "3").param("week", "8").param("extra", "3"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.dayName").value("推日"))
@@ -137,8 +139,17 @@ class PlanApiControllerTest {
                 new DayComposition("推日", List.of("臥推", "肩推"), List.of("側平舉"))
         );
 
-        mockMvc.perform(get("/plan/api/next").param("lastDay", "腿日").param("days", "3").param("week", "8"))
+        mockMvc.perform(post("/plan/api/next").with(csrf()).param("lastDay", "腿日").param("days", "3").param("week", "8"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.dayName").value("推日"));
+    }
+
+    // /plan/api/next 會改資料（新增課表張數 +1），不能再用 GET 呼叫；沒帶 CSRF token 的 POST 也要被擋
+    @Test
+    void nextRejectsGetAndPostWithoutCsrf() throws Exception {
+        mockMvc.perform(get("/plan/api/next").param("lastDay", "腿日").param("days", "3"))
+                .andExpect(status().isMethodNotAllowed());
+        mockMvc.perform(post("/plan/api/next").param("lastDay", "腿日").param("days", "3"))
+                .andExpect(status().isForbidden());
     }
 }

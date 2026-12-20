@@ -442,6 +442,12 @@
         }
     }
 
+    // 放進 innerHTML 前先跳脫：備註、訓練部位、動作名稱都是使用者自己打的字，不跳脫的話
+    // 打進 <img src=x onerror=...> 這種內容會被瀏覽器當成程式碼執行（XSS）
+    function esc(v) {
+        return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+
     function selectDate(dateStr) {
         selectedDate = dateStr;
         renderCalendar();
@@ -460,8 +466,8 @@
         let html = '';
         daySessions.forEach(s => {
             html += `<div class="mb-2">
-                <span class="badge bg-primary me-2">${s.bodyPart || ''}</span>
-                ${s.note ? '<small class="text-muted">📝 ' + s.note + '</small>' : ''}
+                <span class="badge bg-primary me-2">${esc(s.bodyPart)}</span>
+                ${s.note ? '<small class="text-muted">📝 ' + esc(s.note) + '</small>' : ''}
             </div>`;
             if (s.sets && s.sets.length) {
                 // 手機窄螢幕沒地方放 7 欄，外面包 overflow-x 當安全網，不會把整個日曆面板撐開橫向捲動
@@ -469,13 +475,13 @@
                     <thead class="table-light"><tr><th>動作</th><th>重量</th><th>組</th><th>次</th><th>休息</th><th>RPE</th><th>狀態</th></tr></thead><tbody>`;
                 s.sets.forEach(set => {
                     html += `<tr>
-                        <td>${set.exerciseName}</td>
+                        <td>${esc(set.exerciseName)}</td>
                         <td>${set.weightKg != null ? set.weightKg + ' kg' : '體重'}</td>
                         <td>${set.sets != null ? set.sets : '-'}</td>
                         <td>${set.reps != null ? set.reps : '-'}</td>
                         <td>${set.restSeconds != null ? set.restSeconds + '秒' : '-'}</td>
                         <td>${set.rpe != null ? set.rpe : '-'}</td>
-                        <td>${set.completionStatus ? set.completionStatus : '-'}</td>
+                        <td>${set.completionStatus ? esc(set.completionStatus) : '-'}</td>
                     </tr>`;
                 });
                 html += '</tbody></table></div>';

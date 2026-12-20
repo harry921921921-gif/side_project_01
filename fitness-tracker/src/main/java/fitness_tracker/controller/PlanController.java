@@ -131,7 +131,9 @@ public class PlanController {
 
         if (prName != null && prWeight != null && prReps != null) {
             for (int i = 0; i < prName.size(); i++) {
-                if (i < prWeight.size() && i < prReps.size() && prWeight.get(i) != null && prWeight.get(i) > 0) {
+                // PR 只給四大主項用（1RM/%1RM 公式只認這幾個名字），其他名字直接略過，不讓表單塞任意資料進來
+                if (i < prWeight.size() && i < prReps.size() && prWeight.get(i) != null && prWeight.get(i) > 0
+                        && WorkoutPlanService.MAIN_LIFT_NAMES.contains(prName.get(i))) {
                     liftPrService.save(user, prName.get(i), prWeight.get(i), prReps.get(i) == null ? 1 : prReps.get(i));
                 }
             }
@@ -173,6 +175,15 @@ public class PlanController {
         if (mainNames.isEmpty() && accNames.isEmpty()) {
             throw new IllegalArgumentException("課表卡片至少要留一個動作");
         }
+        // 一張卡片正常不會超過十幾個動作；不設上限的話，改表單就能塞幾萬個名字進 JSON 欄位把資料庫撐爆
+        if (mainNames.size() + accNames.size() > MAX_CARD_EXERCISES) {
+            throw new IllegalArgumentException("一張課表卡片最多只能放 " + MAX_CARD_EXERCISES + " 個動作");
+        }
+        if (dayName.isBlank() || dayName.length() > 50
+                || mainNames.stream().anyMatch(n -> n == null || n.isBlank() || n.length() > 255)
+                || accNames.stream().anyMatch(n -> n == null || n.isBlank() || n.length() > 255)) {
+            throw new IllegalArgumentException("動作或課表名稱不能是空的，且長度不能超過上限");
+        }
         User user = currentUserService.getCurrentUser();
         trainingPlanService.assertNotStale(user, expectedUpdatedAt);
         trainingPlanService.saveCardOverride(user, dayName, mainNames, accNames);
@@ -191,6 +202,8 @@ public class PlanController {
         }
         return "redirect:/plan?saved";
     }
+
+    private static final int MAX_CARD_EXERCISES = 30;
 
     private record CardExerciseSlot(String name, Double weightKg, Integer sets, Integer reps, Integer restSeconds, String dirty) {}
 

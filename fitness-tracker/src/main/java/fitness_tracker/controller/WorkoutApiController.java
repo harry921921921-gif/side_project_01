@@ -28,6 +28,8 @@ import jakarta.validation.Valid;
 @RequestMapping("/api/workouts")
 public class WorkoutApiController {
 
+    private static final int MAX_PAGE_SIZE = 100;
+
     private final WorkoutService service;
     private final CurrentUserService currentUserService;
 
@@ -40,7 +42,9 @@ public class WorkoutApiController {
     public Page<WorkoutResponse> list(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        Pageable pageable = PageRequest.of(page, size);
+        // 夾住分頁參數：size 不設上限的話，有人打 ?size=1000000 就會一次把整張表撈進記憶體；
+        // page/size 是負數或 0 時 PageRequest.of 會直接丟例外變成 500 錯誤
+        Pageable pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), MAX_PAGE_SIZE));
         return service.findPage(pageable, currentUserService.getCurrentUser()).map(this::toResponse);
     }
 

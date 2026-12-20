@@ -37,7 +37,8 @@ class ExerciseApiControllerTest {
 
     @Test
     void listReturnsExerciseJson() throws Exception {
-        given(exerciseService.findAll()).willReturn(List.of(newExercise(1L, "臥推", "胸", "COMPOUND")));
+        given(exerciseService.findVisibleTo(org.mockito.ArgumentMatchers.<fitness_tracker.entity.User>any()))
+                .willReturn(List.of(newExercise(1L, "臥推", "胸", "COMPOUND")));
 
         mockMvc.perform(get("/api/exercises"))
                 .andExpect(status().isOk())
@@ -46,11 +47,28 @@ class ExerciseApiControllerTest {
 
     @Test
     void listFiltersByBodyPart() throws Exception {
-        given(exerciseService.findByBodyPart("背")).willReturn(List.of(newExercise(2L, "引體向上", "背", "COMPOUND")));
+        given(exerciseService.findVisibleTo(org.mockito.ArgumentMatchers.eq("背"), org.mockito.ArgumentMatchers.any())).willReturn(List.of(newExercise(2L, "引體向上", "背", "COMPOUND")));
 
         mockMvc.perform(get("/api/exercises").param("bodyPart", "背"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].bodyPart").value("背"));
+    }
+
+    // 列表一律走「只看得到共用＋自己的」那組方法，絕不能直接回全部（會洩漏別人的個人自訂動作）
+    @Test
+    void listNeverUsesUnfilteredQueries() throws Exception {
+        given(exerciseService.searchVisibleTo(org.mockito.ArgumentMatchers.eq("推"), org.mockito.ArgumentMatchers.any()))
+                .willReturn(List.of(newExercise(1L, "臥推", "胸", "COMPOUND")));
+
+        mockMvc.perform(get("/api/exercises").param("q", "推"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].name").value("臥推"));
+        mockMvc.perform(get("/api/exercises"));
+        mockMvc.perform(get("/api/exercises").param("bodyPart", "胸"));
+
+        org.mockito.Mockito.verify(exerciseService, org.mockito.Mockito.never()).findAll();
+        org.mockito.Mockito.verify(exerciseService, org.mockito.Mockito.never()).search(org.mockito.ArgumentMatchers.anyString());
+        org.mockito.Mockito.verify(exerciseService, org.mockito.Mockito.never()).findByBodyPart(org.mockito.ArgumentMatchers.anyString());
     }
 
     @Test

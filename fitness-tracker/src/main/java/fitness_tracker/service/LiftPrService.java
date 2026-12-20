@@ -43,8 +43,32 @@ public class LiftPrService {
     }
 
     // 存/更新某動作的 PR；1RM 用 Epley 估算
+    // 存檔前的範圍檢查，跟 WorkoutService.validateSet 用同一組上下限：打錯多打一個 0、
+    // 或直接改表單送出 NaN/負數，都不該存進去污染 1RM 估算和課表建議重量。
+    // 丟 IllegalArgumentException 會被 GlobalExceptionHandler 接住，轉成「回上一頁＋顯示錯誤訊息」
+    static final int MAX_NAME_LENGTH = 255;   // 對應資料表 exercise_name varchar(255)
+
+    private static void validate(String exerciseName, double weightKg, Integer sets, int reps, Integer restSeconds) {
+        if (exerciseName == null || exerciseName.isBlank() || exerciseName.length() > MAX_NAME_LENGTH) {
+            throw new IllegalArgumentException("動作名稱不能是空的，且最多 " + MAX_NAME_LENGTH + " 個字");
+        }
+        if (!(weightKg > 0 && weightKg <= 500)) {
+            throw new IllegalArgumentException("「" + exerciseName + "」的重量必須介於 0～500 公斤之間");
+        }
+        if (reps < 1 || reps > 50) {
+            throw new IllegalArgumentException("「" + exerciseName + "」的次數必須介於 1～50 之間");
+        }
+        if (sets != null && (sets < 1 || sets > 20)) {
+            throw new IllegalArgumentException("「" + exerciseName + "」的組數必須介於 1～20 之間");
+        }
+        if (restSeconds != null && (restSeconds < 0 || restSeconds > 1800)) {
+            throw new IllegalArgumentException("「" + exerciseName + "」的休息秒數必須介於 0～1800 秒之間");
+        }
+    }
+
     @Transactional
     public void save(User user, String exerciseName, double weight, int reps) {
+        validate(exerciseName, weight, null, reps, null);
         LiftPr pr = repo.findByUserAndExerciseName(user, exerciseName).orElseGet(LiftPr::new);
         pr.setUser(user);
         pr.setExerciseName(exerciseName);
@@ -66,6 +90,10 @@ public class LiftPrService {
     // （WorkoutService.mainLiftProgress），漸進式加重本來就該跨階段連續累加，不能因為換階段就重置。
     @Transactional
     public void saveManual(User user, String exerciseName, String phase, double weightKg, int sets, int reps, int restSeconds) {
+        validate(exerciseName, weightKg, sets, reps, restSeconds);
+        if (phase != null && phase.length() > 20) {
+            throw new IllegalArgumentException("週期階段名稱格式不正確");
+        }
         LiftPr pr = repo.findByUserAndExerciseName(user, exerciseName).orElseGet(LiftPr::new);
         pr.setUser(user);
         pr.setExerciseName(exerciseName);

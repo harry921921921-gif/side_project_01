@@ -294,6 +294,8 @@ public class WorkoutService {
         Double weight = set.getActualWeight() != null ? set.getActualWeight() : set.getWeightKg();
         if (weight == null || weight <= 0) return;
         Integer reps = set.getActualReps() != null ? set.getActualReps() : set.getReps();
+        // 實際完成次數可以是 0（整組失敗），但「記住的課表次數」不能是 0，這種情況改用計畫次數
+        if (reps != null && reps < 1) reps = set.getReps() != null && set.getReps() >= 1 ? set.getReps() : null;
         Integer sets = set.getSets();
         Integer restSeconds = set.getRestSeconds();
         String phase = phaseKeyForDate(user, set.getSession().getWorkoutDate());
@@ -343,10 +345,10 @@ public class WorkoutService {
     // 完全不合理，不擋下來的話會悄悄污染歷史紀錄、PR 估算、還有課表頁後續帶入的重量建議
     private void validateSet(WorkoutSet set) {
         String name = set.getExerciseName();
-        if (set.getWeightKg() != null && (set.getWeightKg() < 0 || set.getWeightKg() > 500)) {
+        if (set.getWeightKg() != null && !inRange(set.getWeightKg(), 0, 500)) {
             throw new IllegalArgumentException("「" + name + "」的重量必須介於 0～500 公斤之間");
         }
-        if (set.getActualWeight() != null && (set.getActualWeight() < 0 || set.getActualWeight() > 500)) {
+        if (set.getActualWeight() != null && !inRange(set.getActualWeight(), 0, 500)) {
             throw new IllegalArgumentException("「" + name + "」的實際重量必須介於 0～500 公斤之間");
         }
         if (set.getSets() != null && (set.getSets() < 1 || set.getSets() > 20)) {
@@ -361,9 +363,15 @@ public class WorkoutService {
         if (set.getRestSeconds() != null && (set.getRestSeconds() < 0 || set.getRestSeconds() > 1800)) {
             throw new IllegalArgumentException("「" + name + "」的休息秒數必須介於 0～1800 秒之間");
         }
-        if (set.getRpe() != null && (set.getRpe() < 1 || set.getRpe() > 10)) {
+        if (set.getRpe() != null && !inRange(set.getRpe(), 1, 10)) {
             throw new IllegalArgumentException("「" + name + "」的 RPE 必須介於 1～10 之間");
         }
+    }
+
+    // 用「在範圍內」而不是「小於下限或大於上限」來判斷：表單送 NaN（Not a Number，不是數字）時，
+    // NaN 跟任何數字比較都是 false，寫成 w < 0 || w > 500 會讓 NaN 直接溜過去存進資料庫
+    private static boolean inRange(double v, double min, double max) {
+        return v >= min && v <= max;
     }
 
     // ── 訓練統計（首頁 Dashboard 用）──────────────────────

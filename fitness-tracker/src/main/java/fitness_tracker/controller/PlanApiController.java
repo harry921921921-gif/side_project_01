@@ -8,6 +8,7 @@ import fitness_tracker.service.TrainingPlanService.CardOverride;
 import fitness_tracker.service.WorkoutPlanService;
 import fitness_tracker.service.WorkoutPlanService.DayComposition;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -52,7 +53,10 @@ public class PlanApiController {
     // extra 選填：分化天數少（如3天）時「新增課表」可能在同一週把分化繞回第二圈，此時同一天名
     // （沒有 A/B 可分）光靠 week 轉不出差異，前端帶「目前佇列已經有幾張卡」進來疊加旋轉量避免撞列。
     // 每呼叫一次代表使用者真的按了一次「新增課表」，把持久化的張數 +1，重新登入才會保留這張卡。
-    @GetMapping("/next")
+    // 用 POST 而不是 GET：這支會改資料庫（張數 +1），GET 照 HTTP 慣例應該是「只讀、可以重複呼叫」，
+    // 瀏覽器預先載入、爬蟲、別的網站放一個 <img src="/plan/api/next?..."> 都可能觸發 GET，
+    // 而 GET 不受 CSRF 防護；改成 POST 後一定要帶 CSRF token 才會成功
+    @PostMapping("/next")
     public DayComposition next(@RequestParam String lastDay, @RequestParam int days,
                                @RequestParam(required = false) Integer week,
                                @RequestParam(required = false, defaultValue = "0") int extra) {
