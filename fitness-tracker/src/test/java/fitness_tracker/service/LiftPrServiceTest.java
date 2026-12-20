@@ -132,4 +132,22 @@ class LiftPrServiceTest {
         assertEquals(4, overrides.get("adapt").sets());
         assertEquals(15, overrides.get("adapt").reps());
     }
+
+    // 超出合理範圍（含 NaN、負數、誇張大的數字）都不能存進去
+    @Test
+    void rejectsOutOfRangeValues() {
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> service.save(user, "深蹲", Double.NaN, 5));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> service.save(user, "深蹲", 5000.0, 5));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> service.save(user, "深蹲", 100.0, 0));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> service.saveManual(user, "側平舉", "hyper", 10.0, 999, 12, 60));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> service.saveManual(user, "側平舉", "hyper", 10.0, 3, 12, -1));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> service.saveManual(user, " ", "hyper", 10.0, 3, 12, 60));
+        org.mockito.Mockito.verifyNoInteractions(repo);
+    }
 }

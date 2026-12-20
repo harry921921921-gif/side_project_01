@@ -35,13 +35,15 @@ public class ExerciseApiController {
             @RequestParam(required = false) String bodyPart,
             @RequestParam(required = false) String q) {
 
+        // 一律只回「全站共用 + 自己建的」動作：別人的個人自訂動作是他自己的資料，不能被其他人列出來
+        User user = currentUserService.getCurrentUser();
         List<Exercise> exercises;
         if (q != null && !q.isBlank()) {
-            exercises = service.search(q);
+            exercises = service.searchVisibleTo(q, user);
         } else if (bodyPart != null && !bodyPart.isBlank()) {
-            exercises = service.findByBodyPart(bodyPart);
+            exercises = service.findVisibleTo(bodyPart, user);
         } else {
-            exercises = service.findAll();
+            exercises = service.findVisibleTo(user);
         }
         return exercises.stream().map(this::toResponse).toList();
     }

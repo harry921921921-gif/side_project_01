@@ -41,6 +41,10 @@ public class ExerciseService {
         return findByBodyPart(bodyPart).stream().filter(e -> visibleTo(e, user)).toList();
     }
 
+    public List<Exercise> searchVisibleTo(String keyword, User user) {
+        return search(keyword).stream().filter(e -> visibleTo(e, user)).toList();
+    }
+
     public boolean visibleTo(Exercise e, User user) {
         Long ownerId = e.getCreatedBy() != null ? e.getCreatedBy().getId() : null;
         if (ownerId == null) return true;

@@ -12,7 +12,8 @@ public class User {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    // utf8mb4_bin：大小寫敏感，Test@x.com 與 test@x.com 視為不同帳號
+    // 欄位本身是 utf8mb4_bin（大小寫敏感），所以程式一律先用 EmailNormalizer 轉成小寫再存/再查，
+    // 不要依賴資料庫的排序規則來判斷「是不是同一個信箱」（見 V2__lowercase_user_emails.sql）
     @Column(nullable = false, unique = true, columnDefinition = "VARCHAR(255) COLLATE utf8mb4_bin")
     private String email;
 

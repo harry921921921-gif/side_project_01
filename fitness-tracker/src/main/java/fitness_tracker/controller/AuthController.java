@@ -5,13 +5,18 @@ import fitness_tracker.entity.User;
 import fitness_tracker.repository.UserRepository;
 import fitness_tracker.service.EmailService;
 import fitness_tracker.service.EmailTokenService;
+import fitness_tracker.util.EmailNormalizer;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.authentication.rememberme.PersistentTokenRepository;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 
 @Controller
 public class AuthController {
@@ -20,16 +25,19 @@ public class AuthController {
     private final PasswordEncoder encoder;
     private final EmailService emailService;
     private final EmailTokenService tokenService;
+    private final PersistentTokenRepository rememberMeTokens;
 
     @Value("${app.verification.enabled:false}")
     private boolean verificationEnabled;
 
     public AuthController(UserRepository users, PasswordEncoder encoder,
-                          EmailService emailService, EmailTokenService tokenService) {
+                          EmailService emailService, EmailTokenService tokenService,
+                          PersistentTokenRepository rememberMeTokens) {
         this.users = users;
         this.encoder = encoder;
         this.emailService = emailService;
         this.tokenService = tokenService;
+        this.rememberMeTokens = rememberMeTokens;
     }
 
     @GetMapping("/login")
@@ -47,7 +55,7 @@ public class AuthController {
             ra.addFlashAttribute("error", "請填寫完整，密碼至少 8 碼");
             return "redirect:/register";
         }
-        String normalizedEmail = email.trim();
+        String normalizedEmail = EmailNormalizer.normalize(email);
         if (users.existsByEmail(normalizedEmail)) {
             ra.addFlashAttribute("error", "這個信箱已經註冊過了");
             return "redirect:/register";
@@ -91,10 +99,12 @@ public class AuthController {
     public String forgot(@RequestParam String email) {
         // 不論信箱是否存在都回同樣訊息，避免洩漏哪些信箱有註冊
         if (email != null && !email.isBlank()) {
-            users.findByEmail(email.trim()).ifPresent(u -> {
-                EmailToken t = tokenService.create(u, EmailTokenService.RESET, 1);
-                emailService.sendPasswordReset(u, t.getToken());
-            });
+            users.findByEmail(EmailNormalizer.normalize(email))
+                    .or(() -> users.findByEmail(email.trim()))
+                    .ifPresent(u -> {
+                        EmailToken t = tokenService.create(u, EmailTokenService.RESET, 1);
+                        emailService.sendPasswordReset(u, t.getToken());
+                    });
         }
         return "redirect:/forgot?sent";
     }
@@ -115,13 +125,17 @@ public class AuthController {
                         RedirectAttributes ra) {
         if (password == null || password.length() < 8) {
             ra.addFlashAttribute("error", "密碼至少 8 碼");
-            return "redirect:/reset?token=" + token;
+            // token 是從網址參數來的使用者輸入，接回網址前要先做 URL 編碼，避免特殊字元把網址弄壞
+            return "redirect:/reset?token=" + URLEncoder.encode(token, StandardCharsets.UTF_8);
         }
         return tokenService.validate(token, EmailTokenService.RESET).map(t -> {
             User u = t.getUser();
             u.setPasswordHash(encoder.encode(password));
             users.save(u);
             tokenService.markUsed(t);
+            // 重設密碼通常代表「懷疑帳號被別人用了」：把這個帳號所有裝置上的「記住我」登入憑證都作廢，
+            // 不然拿到舊 cookie 的人在 7 天內還是能直接登入，改密碼等於白改
+            rememberMeTokens.removeUserTokens(u.getEmail());
             return "redirect:/login?reset";
         }).orElse("redirect:/login?badtoken");
     }
